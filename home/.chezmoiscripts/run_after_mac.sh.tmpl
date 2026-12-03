@@ -6,14 +6,16 @@ set -euo pipefail
 
 # keyboard
 defaults write -g ApplePressAndHoldEnabled -bool false
-defaults write -g KeyRepeat 2
-defaults write -g InitialKeyRepeat 12
+defaults write -g KeyRepeat -int 2
+defaults write -g InitialKeyRepeat -int 15
+{{- if not .isWork }}
 
 # The settings below need sudo to change but not to read, so each one is only
 # set (with sudo) when it differs from what we want.
 
 # dns - https://1.1.1.1/dns/
 DNS_SERVERS="1.1.1.1 1.0.0.1 2606:4700:4700::1111 2606:4700:4700::1001"
+
 set_dns() {
     CURRENT=$(networksetup -getdnsservers "$1" | tr '\n' ' ')
     if [ "${CURRENT}" != "${DNS_SERVERS} " ]; then
@@ -22,8 +24,9 @@ set_dns() {
         echo "mac: set $1 dns"
     fi
 }
+
 set_dns Wi-Fi
-{{- if eq .machine "mini" }}
+{{- if .isMini }}
 set_dns Ethernet
 {{- end }}
 
@@ -34,6 +37,8 @@ set_name() {
         echo "mac: set $1 to $2"
     fi
 }
+
 set_name HostName '{{ .machine }}.local'
 set_name ComputerName '{{ .machine }}'
 set_name LocalHostName '{{ .machine }}'
+{{- end }}

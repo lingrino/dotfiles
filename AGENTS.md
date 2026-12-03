@@ -10,6 +10,9 @@ This is a chezmoi-managed dotfiles repository for macOS. The source directory is
 
 **AI should never run `chezmoi apply` or other chezmoi commands.** Only edit files directly in the `home/` source directory.
 
+Keep machine-specific identities, paths and integrations outside the public
+checkout. Never copy private files into the repo, including test fixtures.
+
 ## Architecture
 
 ### Chezmoi Naming Conventions
@@ -26,7 +29,7 @@ Files in `home/` use chezmoi's special prefixes:
 
 Configuration depends on the machine name (chosen once, on the first `chezmoi init`):
 - **personal** - Personal laptop with the full set of personal apps
-- **work** - Work laptop; the only machine with kube tools (kubectl, kubectx, helm, kustomize) and the prompt's kube context, proto/moon, gcloud, and work AWS/git config
+- **work** - Work laptop with kube tools, private local settings and extra files and packages managed elsewhere
 - **mini** - Headless mac mini; see below
 
 How to gate on the machine depends on what differs:
@@ -36,10 +39,11 @@ How to gate on the machine depends on what differs:
   the `run_*` prefixes or `.tmpl` (e.g. `.chezmoiscripts/tailscale.sh`). Do not
   wrap a whole file in `{{ if }}`.
 - **Content inside a file** every machine has uses a template conditional
-  (e.g. `{{ if eq .machine "mini" }}`).
+  (e.g. `{{ if .isMini }}`).
 
 Template variables defined in `.chezmoi.yaml.tmpl`:
 - `.machine` - Machine name ("personal", "work" or "mini")
+- `.isWork` and `.isMini` - Derived from `.machine` during `chezmoi init`
 - `.brewprefix` - Homebrew path (`/opt/homebrew` on ARM, `/usr/local` on Intel)
 
 ### Directory Structure
@@ -49,11 +53,12 @@ home/
 ├── .chezmoi.yaml.tmpl          # Chezmoi config and machine prompt
 ├── .chezmoiignore              # Files to ignore (templated per machine)
 ├── .chezmoiscripts/            # Pre/post-apply hooks
+├── .chezmoitemplates/          # Brewfile_<machine>
 ├── dot_homebrew/               # → ~/.homebrew/ (brew.env)
-├── exact_private_dot_config/   # → ~/.config/
-│   ├── private_fish/           # Fish shell (conf.d/, functions/, interactive.d/)
-│   ├── private_git/            # Git config
-│   ├── private_homebrew/       # Brewfile.tmpl includes Brewfile_<machine>
+├── private_dot_config/         # → ~/.config/
+│   ├── exact_private_fish/     # Fish shell (conf.d/, functions/, interactive.d/)
+│   ├── exact_private_git/      # Git config
+│   ├── exact_private_homebrew/ # Brewfile.tmpl includes Brewfile_<machine>
 │   └── ...
 ├── exact_private_dot_ssh/      # SSH config and keys from 1Password
 └── private_Library/            # → ~/Library/ (fonts, key bindings, launchd agents)
@@ -66,7 +71,22 @@ to manage another file there, add it under `private_Library/` and un-ignore it.
 because it is licensed: download it from <https://usgraphics.com> and put the
 font files there by hand on each machine.
 
+### Local Files
+
+On work, `dot` applies the local checkout. The external in
+`private_dot_config/.chezmoiexternal.yaml.tmpl` renders
+`~/.local/share/dotfiles/` with `chezmoi archive` and installs it under
+`~/.config/local/`. Edit the private source directly. Use the same chezmoi
+names as in `home/`, e.g. `exact_git/config`, `exact_fish/exact_conf.d/` and
+`exact_bin/executable_*`. Keep keys and tokens in their own stores.
+
+Personal and mini use `dot` to update from Git and apply. See [README.md](README.md)
+for setup and `tests/profiles.sh` for the isolated profile checks.
+
 ### Unmanaged Files Check
+
+Keep `~/.config` open and use `exact_` on the individual directories we own.
+Work skips the check below. Personal and mini still run it.
 
 `run_before_checks.sh` fails the apply if `chezmoi unmanaged` lists anything, so
 every file in `~` must be either managed or in `.chezmoiignore`. When a tool
@@ -79,13 +99,15 @@ machine-gated) is not caught by the check, so remember to delete those.
 
 ### Homebrew
 
-`run_after_brew.sh` runs `brew bundle` and then `brew bundle cleanup --force
---zap`, so each `Brewfile_<machine>` is the full list of what is installed.
+`run_after_brew.sh.tmpl` runs `brew bundle` on all machines. Personal and mini
+also run `brew bundle cleanup --force --zap`, so their Brewfiles are the full
+list of what is installed. Work keeps extra packages.
 Formulae only needed as dependencies of others should not be listed.
 
 `HOMEBREW_*` settings, including the GitHub token and the Brewfile location,
 live in `~/.homebrew/brew.env`. brew reads that file itself, so they apply
 however brew is started and are not exported into the shell environment.
+Work omits the GitHub token.
 
 ### Apply Scripts (`.chezmoiscripts/`)
 
@@ -97,11 +119,11 @@ files, not in a heredoc inside a script.
 
 - `run_before_checks.sh` - Fails if there are unmanaged files; keeps the 1Password token file at mode 600
 - `run_before_sudo.sh.tmpl` - Enables Touch ID for sudo (and passwordless sudo on mini)
-- `run_after_brew.sh` - Updates Homebrew and syncs installs to the Brewfile
-- `run_after_bun.sh` - Installs global bun packages
-- `run_after_mac.sh.tmpl` - macOS defaults (keyboard, DNS, hostname)
+- `run_after_brew.sh.tmpl` - Updates Homebrew and syncs installs to the Brewfile
+- `run_after_bun.sh` - Installs global bun packages (personal and mini)
+- `run_after_mac.sh.tmpl` - macOS defaults (work skips DNS and hostname)
 - `run_after_remove.sh` - Removes preinstalled Apple apps
-- `run_after_rust.sh.tmpl` - Initializes and updates the Rust toolchain
+- `run_after_rust.sh.tmpl` - Initializes and updates the Rust toolchain (personal and mini)
 - `run_after_shells.sh.tmpl` - Adds Fish to /etc/shells and makes it the login shell
 - `run_after_tailscale.sh` - Tailscale daemon + `tailscale up` (mini only)
 - `run_onchange_after_restic.sh.tmpl` - Reloads the restic backup launchd agent when its plist changes (mini only)
@@ -110,8 +132,8 @@ files, not in a heredoc inside a script.
 ### Prompt
 
 The prompt in `interactive.d/prompt.fish` is a trimmed fork of hydro, with the
-kube context from kube-ps1 folded in on work machines. There are no chezmoi
-externals; third-party shell code is copied in and maintained here.
+kube context from kube-ps1 folded in on work machines. Third-party shell
+code is copied in and maintained here.
 
 ### 1Password Integration
 
@@ -120,11 +142,12 @@ Secrets are pulled from 1Password using chezmoi's `onepasswordRead` function in 
 {{ (onepasswordRead "op://dotfiles/item/field") }}
 ```
 
-Used for: SSH keys and commit signing, the Homebrew GitHub token, work AWS
-config, and the mini's restic and agent-archiver credentials. A secret rendered
-into a file that a shell sources is piped through `shellQuote`.
+Work skips all vault reads. Personal and mini use the vault for SSH keys,
+commit signing and the Homebrew GitHub token. The mini also reads restic
+and agent-archiver credentials. A secret rendered into a file that a shell
+sources is piped through `shellQuote`.
 
-All machines run `op` in service-account mode (`onepassword.mode: service` in
+Personal and mini run `op` in service-account mode (`onepassword.mode: service` in
 the chezmoi config, token read from `~/.config/op/service-account-token` into
 `OP_SERVICE_ACCOUNT_TOKEN` by the `chezmoi` fish function). The service account
 can only read the `dotfiles` vault, so every `op://...` reference must target
@@ -144,11 +167,14 @@ The mini has no interactive auth, so it diverges from the laptops:
 
 ### Fish Shell Organization
 
-Fish config in `private_fish/`:
+Fish config in `private_dot_config/exact_private_fish/`:
 - `conf.d/` - Non-interactive environment setup (PATH, env vars)
 - `interactive.d/` - Aliases and interactive-only config (sourced from config.fish)
 - `functions/` - Fish functions (autoloaded)
 - `completions/` - Command completions (ignored; generated at runtime)
+
+On work, fish loads local `conf.d/` and `interactive.d/` files after the
+corresponding shared files and searches local `functions/` first.
 
 Shell startup and per-command latency are kept low on purpose:
 - Define aliases as plain functions (what `alias` would generate); `alias` is
@@ -162,12 +188,10 @@ Shell startup and per-command latency are kept low on purpose:
 
 ### SSH Keys and Git Configuration
 
-SSH keys are on-disk files that chezmoi renders from 1Password into `~/.ssh/`;
-the 1Password SSH agent is not used. The laptops get `personal` (the work
-laptop also gets `work`) and the mini gets `mini`.
+On personal and mini, chezmoi renders SSH keys from 1Password into `~/.ssh/`.
+The personal laptop gets `personal` and the mini gets `mini`.
 
 Commits are SSH-signed (`gpg.format = ssh`) with the machine's key and verified
-against `~/.ssh/allowed_signers`. On the work laptop, repos under
-`~/projects/work/` include `config-work`, which switches to the work email and
-key and turns on `core.fsmonitor` (it only pays off in large repos, so it is
-not set globally). `git-delta` is the pager.
+against `~/.ssh/allowed_signers`. Work leaves `~/.ssh/` alone and includes
+`~/.config/local/git/config` for identities and overrides. `git-delta` is
+the pager.

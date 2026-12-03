@@ -1,6 +1,11 @@
+{{- if or
+    (ne (index . "isWork") (eq .machine "work"))
+    (ne (index . "isMini") (eq .machine "mini")) }}
+{{- fail "Inconsistent machine settings. Run chezmoi init to regenerate the config." }}
+{{- end -}}
+
 # builtin
 .cache/*
-!.cache/terraform
 .cache/terraform/*
 .CFUserTextEncoding
 .cups
@@ -32,7 +37,7 @@ Library/Fonts/*
 Library/KeyBindings/*
 !Library/KeyBindings/DefaultKeyBinding.dict
 Library/LaunchAgents/*
-{{- if eq .machine "mini" }}
+{{- if .isMini }}
 !Library/LaunchAgents
 !Library/LaunchAgents/com.lingrino.agent-archiver.plist
 !Library/LaunchAgents/com.lingrino.restic-backup.plist
@@ -40,12 +45,12 @@ Library/LaunchAgents/*
 
 # folders
 go/*
-projects/*
 OrbStack/
 .worktrees/
 
 # tools
 .agents/*
+.atuin/data
 .atuin/logs/*
 .aws/cli/cache
 .aws/sso/cache
@@ -53,7 +58,6 @@ OrbStack/
 .bun/*
 .bundle/
 .cargo/*
-!.cargo/config.toml
 .claude.json
 .claude.json.*
 .claude/*
@@ -61,15 +65,24 @@ OrbStack/
 .config/chezmoi
 .config/fish/fish_variables
 .config/fish/completions/*
+.config/gcloud
 .config/gh/hosts.yml
+.config/git/config-work
+.config/git/config-personal
+.config/git/credentials
+.config/homebrew/brew.env
+.config/homebrew/Brewfile.lock.json
 .config/op
 .config/openlogi
 .config/osxphotos
+.config/planetscale
 .config/zed/*
 .docker/*
 .homebrew/trust.json*
 .kube/*
+.moon
 .orbstack/*
+.proto
 .psql_history
 .python_history
 .rustup/*
@@ -81,7 +94,7 @@ OrbStack/
 
 # machine-specific files: a file that only exists on some machines is ignored
 # here on the others, instead of being wrapped in a template conditional
-{{- if ne .machine "mini" }}
+{{- if not .isMini }}
 .chezmoiscripts/agent-archiver.sh
 .chezmoiscripts/restic.sh
 .chezmoiscripts/tailscale.sh
@@ -94,33 +107,53 @@ OrbStack/
 .ssh/personal
 .ssh/personal.pub
 {{- end }}
-{{- if ne .machine "work" }}
-.config/fish/functions/ap.fish
-.config/fish/interactive.d/kubernetes.fish
-.config/gcloud/
-.config/git/config-work
-.config/planetscale/
-.kube
-.moon
-.proto
+{{- if not .isWork }}
+
+# personal and mini
+.config/local
+!.cache/terraform
+!.cargo/config.toml
+projects/*
 .ssh/work
 .ssh/work.pub
+.config/fish/functions/aws-profile.fish
+.config/fish/interactive.d/kubernetes.fish
+.kube
 {{- else }}
+
+# work
+projects
+{{- if has .chezmoi.command (list "add" "re-add" "edit" "chattr" "forget" "destroy") }}
+
+# keep local files out of the repo
+.config/local
+{{- end }}
+
+# credentials and app settings
+.aws
+.claude
+.config/1Password
+.config/gh
+.ssh
+
 .config/fish/conf.d/aws.fish
+.config/fish/functions/chezmoi.fish
+.config/fish/functions/je.fish
 .config/fish/functions/sme.fish
 
-# work-only tools
-.config/configstore/update-notifier-@pandacss/
-.config/gcloud/*
-.config/mintlify/anonymous-id
-.config/planetscale/*
-.config/stripe/telemetry_id
-.gnupg/
-.gsutil/
-.mintlify/
-.moon/*
-.mysql_history
-.osquery/
-.proto/*
-.pulumi/
+# scripts
+.chezmoiscripts/bun.sh
+.chezmoiscripts/checks.sh
+.chezmoiscripts/rust.sh
+
+# tools
+.cargo
+.config/fish/conf.d/rust.fish
+.config/fish/conf.d/terraform.fish
+.config/terraform
+.config/uv
+.docker
+.local
+.orbstack
+.rustup
 {{- end }}

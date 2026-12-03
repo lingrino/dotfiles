@@ -1,0 +1,26 @@
+{{- if .isWork }}
+{{- $source := joinPath .chezmoi.homeDir ".local/share/dotfiles" }}
+{{- $git := joinPath $source "exact_git/config" }}
+{{- $config := or (stat $git) (stat (print $git ".tmpl")) }}
+{{- if not (and $config (eq $config.type "file") (gt $config.size 0)) }}
+{{- fail "Restore the local Git config under ~/.local/share/dotfiles before applying. See README.md." }}
+{{- end -}}
+
+# the filter builds the archive from the local source and ignores stdin
+local:
+  type: archive
+  exact: true
+  format: tar
+  url: file:///dev/null
+  filter:
+    command: {{ .chezmoi.executable | quote }}
+    args:
+      - archive
+      - --format=tar
+      - --source
+      - {{ $source | quote }}
+      - --destination
+      - {{ joinPath .chezmoi.destDir ".config/local" | quote }}
+      - --config
+      - {{ .chezmoi.configFile | quote }}
+{{ end -}}

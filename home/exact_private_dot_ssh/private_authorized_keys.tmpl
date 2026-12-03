@@ -1,1 +1,1 @@
-{{ (onepasswordRead "op://dotfiles/personal/publickey") }}
+{{ onepasswordRead "op://dotfiles/personal/publickey" | trimAll "\r\n" }}

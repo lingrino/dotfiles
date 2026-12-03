@@ -2,12 +2,15 @@
 ### machine information      ###
 ################################
 {{- $machine := promptChoiceOnce . "machine" "machine name" (list "personal" "work" "mini") }}
+{{- $isWork := eq $machine "work" }}
 
 ################################
 ### chezmoi data             ###
 ################################
 data:
   machine: {{ $machine }}
+  isWork: {{ $isWork }}
+  isMini: {{ eq $machine "mini" }}
 
 {{- if eq .chezmoi.os "darwin" }}
   {{- if eq .chezmoi.arch "arm64" }}
@@ -20,11 +23,18 @@ data:
 ################################
 ### chezmoi config           ###
 ################################
-sourceDir: {{ .chezmoi.homeDir }}/projects/dotfiles
+sourceDir: {{ .chezmoi.workingTree | quote }}
 
 format: yaml
 pager: delta
+
 diff:
   exclude: ["scripts"]
+{{- if $isWork }}
+
+umask: 0o077
+{{- else }}
+
 onepassword:
   mode: service
+{{- end }}

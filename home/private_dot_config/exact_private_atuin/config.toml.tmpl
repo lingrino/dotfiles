@@ -1,0 +1,24 @@
+# https://docs.atuin.sh/configuration/config/
+{{- if .isWork }}
+
+auto_sync = false
+update_check = false
+{{- end }}
+
+# run the command on enter
+enter_accept = true
+
+# regex patterns to filter out from history
+# https://rustexp.lpil.uk
+# https://docs.rs/regex/latest/regex/#syntax
+history_filter = [
+    "^\\\\.*$",
+    "^export.*(?i)(key|secret|token).*$",
+    "^set.*(?i)(key|secret|token).*$",
+    "^(.|\n)*(?i)(authorization:| bearer )(.|\n)*$",
+]
+{{- if not .isWork }}
+
+[sync]
+records = true
+{{- end }}

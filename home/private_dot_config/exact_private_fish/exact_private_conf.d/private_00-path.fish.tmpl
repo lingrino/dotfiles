@@ -1,0 +1,28 @@
+#!/usr/bin/env fish
+
+set -l prepend (path filter -d -- \
+    {{ .chezmoi.homeDir }}/.local/bin \
+    {{ .chezmoi.homeDir }}/.bun/bin \
+    {{ .chezmoi.homeDir }}/.cargo/bin \
+{{- if not .isWork }}
+    {{ .brewprefix }}/opt/rustup/bin \
+{{- end }}
+    {{ .chezmoi.homeDir }}/go/bin \
+    {{ .brewprefix }}/bin \
+{{- if not .isWork }}
+    {{ .chezmoi.homeDir }}/.orbstack/bin \
+{{- end }}
+)
+
+set -l system
+for dir in /usr/local/bin /usr/local/sbin /bin /sbin /usr/bin /usr/sbin
+    contains -- $dir $PATH; or set -a system $dir
+end
+set -q system[1]; and set system (path filter -d -- $system)
+
+set -l rest $PATH
+for dir in $prepend
+    set -l i (contains -i -- $dir $rest); and set -e rest[$i]
+end
+
+set -gx PATH $prepend $system $rest

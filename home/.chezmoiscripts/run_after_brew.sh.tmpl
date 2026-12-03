@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+{{- if .isWork }}
+
+# leave packages installed outside the Brewfile alone
+unset HOMEBREW_BUNDLE_INSTALL_CLEANUP HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP
+export HOMEBREW_NO_INSTALL_CLEANUP=1
+export HOMEBREW_NO_AUTOREMOVE=1
+{{- end }}
+
+brew update 2>&1 | sed -e '/^==> Updating Homebrew\.\.\.$/d' -e '/^Already up-to-date\.$/d'
+brew bundle --global | sed -e '/^Using /d' -e '/^`brew bundle` complete!/d'
+{{- if not .isWork }}
+
+brew bundle cleanup --global --force --zap
+brew upgrade --yes
+brew cleanup
+{{- end }}

@@ -1,0 +1,104 @@
+[alias]
+  a = "!f() { git add -A && git commit -m \"${*}\" && git ps; }; f"
+  br = branch
+  bs = branch -a
+  cl = clone
+  cm = commit
+  co = checkout
+
+  # delete branches with a gone upstream unless checked out in a worktree
+  db = "!f() { \
+    LC_ALL=C git for-each-ref --format='%(refname:lstrip=2) %(upstream:track,nobracket) %(worktreepath)' refs/heads | \
+    while read -r branch state worktree; do \
+      [ \"$state\" = gone ] && [ -z \"$worktree\" ] || continue; \
+      git branch -D -- \"$branch\" || exit; \
+    done; \
+  }; f"
+
+  df = diff
+  lg = log --graph --pretty=format:'%Cred%h%Creset %an: %s - %Creset %C(yellow)%d%Creset %Cgreen(%cr)%Creset' --abbrev-commit --date=relative
+
+  ms = "!f() { \
+    ref=$(git symbolic-ref refs/remotes/origin/HEAD) && \
+    git co \"${ref#refs/remotes/origin/}\" && \
+    git pl --ff-only --prune && git db; \
+  }; f"
+
+  nb = "!f() { \
+    test \"$#\" -eq 1 || { echo \"usage: git nb name\" >&2; return 2; }; \
+    prefix=$(git config --get --default sean dotfiles.branchPrefix) || return; \
+    branch=$prefix/$1; \
+    git checkout -b \"$branch\" && git ps --set-upstream origin \"$branch:$branch\"; \
+  }; f"
+
+  pc = "!gh pr create --web"
+  pv = "!gh pr view --web"
+  ps = push
+  pl = pull
+  rv = "!gh repo view --web"
+  sd = !git stash && git stash drop
+  st = status
+  t = "!f() { git tag -a \"${1}\" -m \"${*:2}\" && git ps origin \"${1}\"; }; f"
+  ts = tag -l
+
+  aliases = config --get-regexp alias
+  branches = branch -a
+  remotes = remote -v
+  tags = tag -l
+
+[apply]
+  whitespace = nowarn
+
+[commit]
+  gpgSign = true
+
+[core]
+  excludesfile = {{ .chezmoi.homeDir }}/.config/git/ignore
+  editor = zed --wait
+  pager = delta
+  untrackedCache = true
+
+[delta]
+  navigate = true
+
+[difftool]
+  prompt = false
+
+[fetch]
+  prune = true
+
+[gpg]
+  format = ssh
+
+[gpg "ssh"]
+  allowedSignersFile = {{ .chezmoi.homeDir }}/.ssh/allowed_signers
+
+[help]
+  autocorrect = prompt
+
+[init]
+  defaultBranch = main
+
+[interactive]
+  diffFilter = delta --color-only
+
+[merge]
+  conflictstyle = zdiff3
+
+[mergetool]
+  keepBackup = false
+
+[pull]
+  rebase = false
+
+[user]
+  name = Sean Lingren
+{{- if .isWork }}
+  useConfigOnly = true
+
+[include]
+  path = ../local/git/config
+{{- else }}
+  email = sean@lingren.com
+  signingkey = {{ .chezmoi.homeDir }}/.ssh/{{ .machine }}.pub
+{{- end }}

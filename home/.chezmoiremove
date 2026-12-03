@@ -1,0 +1,5 @@
+# only remove the old hadolint config if unchanged
+{{- $file := joinPath .chezmoi.destDir ".config/hadolint.yaml" }}
+{{- if and (stat $file) (eq (include $file | sha256sum) "fb5bf9f23930b4a41d43a1051735920ca6110ef5359cd55c772824d06b679d91") }}
+.config/hadolint.yaml
+{{- end }}

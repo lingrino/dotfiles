@@ -7,11 +7,25 @@ PAM_LOCAL=$(cat <<EOF
 auth sufficient pam_tid.so
 EOF
 )
+{{- if .isWork }}
+
+# leave an existing sudo_local alone
+if [ -e /etc/pam.d/sudo_local ] || [ -L /etc/pam.d/sudo_local ]; then
+    if ! grep -Eq '^[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_tid[.]so([[:space:]]|$)' /etc/pam.d/sudo_local; then
+        echo "sudo: leaving existing sudo_local untouched. Check Touch ID manually." >&2
+    fi
+else
+    printf '%s\n' "${PAM_LOCAL}" | sudo /bin/sh -C -c 'umask 022 && cat > /etc/pam.d/sudo_local'
+    echo "sudo: enabled touchid"
+fi
+{{- else }}
+
 if [ "$(cat /etc/pam.d/sudo_local 2>/dev/null || true)" != "${PAM_LOCAL}" ]; then
     printf '%s\n' "${PAM_LOCAL}" | sudo tee /etc/pam.d/sudo_local >/dev/null
     echo "sudo: enabled touchid"
 fi
-{{- if eq .machine "mini" }}
+{{- end }}
+{{- if .isMini }}
 
 # passwordless sudo. Only root can read the sudoers file, so drift is detected
 # from its size, mode and owner, and sudo only runs when one of those is off.

@@ -1,1 +1,1 @@
-{{- onepasswordRead "op://dotfiles/mini/privatekey?ssh-format=openssh" -}}
+{{ onepasswordRead "op://dotfiles/mini/privatekey?ssh-format=openssh" | trimAll "\r\n" }}

@@ -2,6 +2,14 @@
 set -euo pipefail
 
 FISH_SHELL="{{ .brewprefix }}/bin/fish"
+{{- if .isWork }}
+
+# keep other shells in /etc/shells
+if ! grep -Fxq "$FISH_SHELL" /etc/shells; then
+    printf '%s\n' "$FISH_SHELL" | sudo tee -a /etc/shells >/dev/null
+    echo "shells: added $FISH_SHELL to /etc/shells"
+fi
+{{- else }}
 
 # sudo only runs when /etc/shells needs changing
 SHELLS=$(cat <<EOF
@@ -19,10 +27,12 @@ SHELLS=$(cat <<EOF
 ${FISH_SHELL}
 EOF
 )
+
 if [ "$(cat /etc/shells)" != "${SHELLS}" ]; then
     printf '%s\n' "${SHELLS}" | sudo tee /etc/shells >/dev/null
     echo "shells: updated /etc/shells"
 fi
+{{- end }}
 
 CURRENT_SHELL=$(id -P "{{ .chezmoi.username }}" | cut -d: -f10)
 if [ "${CURRENT_SHELL}" != "${FISH_SHELL}" ]; then
