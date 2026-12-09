@@ -62,6 +62,7 @@ cask '1password'
 cask '1password-cli'
 cask 'cleanshot'
 cask 'lingrino/tap/autotouch', trusted: true
+cask 'lingrino/tap/barcal', trusted: true
 cask 'lingrino/tap/fred', trusted: true
 cask 'lingrino/tap/peep', trusted: true
 cask 'mimestream'
