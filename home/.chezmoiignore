@@ -37,9 +37,11 @@ Library/Fonts/*
 Library/KeyBindings/*
 !Library/KeyBindings/DefaultKeyBinding.dict
 Library/LaunchAgents/*
-{{- if .isMini }}
+{{- if not .isWork }}
 !Library/LaunchAgents
 !Library/LaunchAgents/com.lingrino.agent-archiver.plist
+{{- end }}
+{{- if .isMini }}
 !Library/LaunchAgents/com.lingrino.restic-backup.plist
 {{- end }}
 
@@ -95,10 +97,9 @@ OrbStack/
 # machine-specific files: a file that only exists on some machines is ignored
 # here on the others, instead of being wrapped in a template conditional
 {{- if not .isMini }}
-.chezmoiscripts/agent-archiver.sh
 .chezmoiscripts/restic.sh
 .chezmoiscripts/tailscale.sh
-.config/agent-archiver
+.config/agent-archiver/aws.env
 .config/fish/functions/restic.fish
 .config/restic
 .ssh/mini
@@ -123,6 +124,8 @@ projects/*
 
 # work
 projects
+.chezmoiscripts/agent-archiver.sh
+.config/agent-archiver
 {{- if has .chezmoi.command (list "add" "re-add" "edit" "chattr" "forget" "destroy") }}
 
 # keep local files out of the repo

@@ -4,6 +4,11 @@
 <dict>
   <key>Label</key>
   <string>com.lingrino.agent-archiver</string>
+  {{- if .isMini }}
+  <!-- The personal Mac owns the shared iCloud archive. -->
+  <key>Disabled</key>
+  <true/>
+  {{- end }}
   <key>ProgramArguments</key>
   <array>
     <string>{{ .brewprefix }}/bin/bash</string>

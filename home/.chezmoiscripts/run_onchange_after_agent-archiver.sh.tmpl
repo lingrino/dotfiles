@@ -8,4 +8,6 @@ set -euo pipefail
 LABEL="com.lingrino.agent-archiver"
 
 launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
+{{- if not .isMini }}
 launchctl bootstrap "gui/$(id -u)" "${HOME}/Library/LaunchAgents/${LABEL}.plist"
+{{- end }}

@@ -1,59 +1,78 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
-# Durable AWS IAM credentials, rendered from 1Password by chezmoi. These are
-# only used to read the application secret below. The application secret itself
-# is fetched fresh on every run and is never written to disk.
-ENV_FILE="${HOME}/.config/agent-archiver/aws.env"
-
-# AWS Secrets Manager secret holding the archive script's environment as a JSON
-# object of key/value pairs.
+ARCHIVE_SCRIPT="${HOME}/Documents/content/scripts/archive.sh"
+SUPPORT="${HOME}/Library/Application Support/agent-archiver"
 SECRET_ID="apps/agent-archiver/production"
 
-# The content archive script, synced to the mini via iCloud.
-ARCHIVE_SCRIPT="${HOME}/Documents/content/scripts/archive.sh"
+# Use the local OpenAI build until the Homebrew cask includes the migration.
+bin=agent-archiver
+if [[ -x "$SUPPORT/agent-archiver" ]]; then
+  bin="$SUPPORT/agent-archiver"
+fi
 
-if [[ ! -f "${ENV_FILE}" ]]; then
-  echo "agent-archiver: ${ENV_FILE} not found." >&2
+if [[ ! -r "$ARCHIVE_SCRIPT" ]]; then
+  echo "agent-archiver: cannot read $ARCHIVE_SCRIPT. Check iCloud and Documents access for Homebrew bash." >&2
   exit 1
 fi
 
-if [[ ! -f "${ARCHIVE_SCRIPT}" ]]; then
-  echo "agent-archiver: ${ARCHIVE_SCRIPT} not found." >&2
+echo "[$(date)] agent-archiver $("$bin" -version)"
+if [[ "${1:-}" == --dry-run ]]; then
+  exec bash "$ARCHIVE_SCRIPT" --bin "$bin" "$@"
+fi
+
+# The existing IAM identity can only read the archiver secret. Read its keys
+# in a subshell so neither AWS nor 1Password credentials reach the workers.
+read_secret() (
+  if [[ -r "$HOME/.config/agent-archiver/aws.env" ]]; then
+    # shellcheck source=/dev/null
+    source "$HOME/.config/agent-archiver/aws.env" || return 1
+  else
+    OP_SERVICE_ACCOUNT_TOKEN=$(<"$HOME/.config/op/service-account-token") || return 1
+    export OP_SERVICE_ACCOUNT_TOKEN
+    AWS_ACCESS_KEY_ID=$(op read 'op://dotfiles/aws-mini/AWS_ACCESS_KEY_ID') || return 1
+    AWS_SECRET_ACCESS_KEY=$(op read 'op://dotfiles/aws-mini/AWS_SECRET_ACCESS_KEY') || return 1
+    unset OP_SERVICE_ACCOUNT_TOKEN
+  fi
+  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  unset AWS_PROFILE AWS_SESSION_TOKEN
+  aws secretsmanager get-secret-value --region us-west-2 --secret-id "$SECRET_ID" \
+    --query SecretString --output text
+)
+
+# Networking can lag behind a wake from sleep. Retry before starting workers.
+for delay in 0 10 30 60; do
+  sleep "$delay"
+  if secret_json=$(read_secret); then
+    break
+  fi
+  secret_json=""
+done
+if [[ -z "${secret_json:-}" || "$secret_json" == None ]]; then
+  echo "agent-archiver: could not read $SECRET_ID" >&2
   exit 1
 fi
 
-# Load the AWS IAM credentials used to read the secret.
-set -a
-# shellcheck source=/dev/null
-source "${ENV_FILE}"
-set +a
+# Only pass the application's known settings. Never evaluate secret contents.
+for key in AA_OPENAI_API_KEY AA_CLOUDFLARE_ACCOUNT_ID AA_CLOUDFLARE_API_TOKEN \
+  AA_FIRECRAWL_API_KEY AA_REDUCTO_API_KEY AA_ELEVENLABS_API_KEY AA_X_BEARER_TOKEN \
+  AA_EXA_API_KEY AA_MODEL AA_CLEANUP_MODEL; do
+  value=$(jq -r --arg key "$key" '.[$key] // empty' <<<"$secret_json")
+  if [[ -n "$value" ]]; then
+    export "$key=$value"
+  fi
+done
+unset secret_json value
 
-# Fetch the application environment from Secrets Manager (never persisted).
-secret_json="$(aws secretsmanager get-secret-value \
-  --secret-id "${SECRET_ID}" \
-  --query SecretString \
-  --output text)"
-
-if [[ -z "${secret_json}" || "${secret_json}" == "None" ]]; then
-  echo "agent-archiver: empty or missing secret '${SECRET_ID}'." >&2
-  exit 1
+# Check once before the entire batch. An old cask or missing key must fail
+# here instead of failing twice for every outstanding URL.
+"$bin" -check-config
+if [[ "${1:-}" == --check-config ]]; then
+  exit 0
 fi
 
-# Export each key/value pair from the secret into the environment. @sh shell-
-# quotes every value so spaces and special characters survive intact.
-eval "$(printf '%s' "${secret_json}" | jq -r 'to_entries[] | "export \(.key)=\(.value | @sh)"')"
-unset secret_json
-
-# Hand off to the archive script with the populated environment.
-#
-# ~/Documents is TCC-protected, so the headless launchd job needs Full Disk
-# Access to read the content tree. TCC keys grants to the interpreter binary's
-# path, and everything that touches ~/Documents must run under the SAME granted
-# interpreter: the launchd plist runs this script under the Homebrew bash, this
-# exec stays on it, and archive.sh re-execs itself per worker via its
-# `#!/usr/bin/env bash` shebang, which resolves to it through the normal
-# Homebrew-first PATH. So Full Disk Access must be granted to the Homebrew bash
-# (`brew --prefix`/bin/bash). NOTE: that path is versioned, so the grant breaks
-# after `brew upgrade bash` and must be re-applied in System Settings.
-exec bash "${ARCHIVE_SCRIPT}"
+# Hold off idle sleep only for the duration of this run. Stay on Homebrew
+# bash so archive.sh and its workers use the same Documents permission.
+caffeinate -i -w "$$" &
+exec bash "$ARCHIVE_SCRIPT" --bin "$bin" "$@"
