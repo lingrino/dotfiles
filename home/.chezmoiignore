@@ -60,9 +60,6 @@ OrbStack/
 .bun/*
 .bundle/
 .cargo/*
-.claude.json
-.claude.json.*
-.claude/*
 .codex/
 .config/chezmoi
 .config/fish/fish_variables
@@ -134,7 +131,6 @@ projects
 
 # credentials and app settings
 .aws
-.claude
 .config/1Password
 .config/gh
 .ssh
